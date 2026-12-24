@@ -148,9 +148,13 @@ static int is_teacher_wnd(HWND h) {
 }
 static void restore_hidden_wnds(void) {
     for (int i = 0; i < g_hiddenCount; i++) {
-        if (IsWindow(g_hiddenWnd[i])) {
-            if (oShowWindowAsync) oShowWindowAsync(g_hiddenWnd[i], SW_RESTORE);
-            else ShowWindow(g_hiddenWnd[i], SW_RESTORE);
+        HWND h = g_hiddenWnd[i];
+        if (IsWindow(h)) {
+            if (oShowWindowAsync) {
+                oShowWindowAsync(h, IsIconic(h) ? SW_RESTORE : SW_SHOWNORMAL);
+            } else {
+                ShowWindow(h, IsIconic(h) ? SW_RESTORE : SW_SHOWNORMAL);
+            }
         }
     }
 }
@@ -284,7 +288,7 @@ static HWND WINAPI hk_CreateWindowExA(DWORD ex, LPCSTR cls, LPCSTR title, DWORD 
     return hw;
 }
 static BOOL WINAPI hk_CreateProcessW(LPCWSTR app, LPWSTR cmd, void* pa, void* ta, BOOL inh, DWORD fl, void* env, LPCWSTR dir, LPSTARTUPINFOW si, LPPROCESS_INFORMATION pi) {
-    if (g_armed && (has_dispcap(app) || has_dispcap(cmd))) return FALSE;
+    /* never block helper processes: killing/blocking them would make turning broadcast back on impossible */
     return oCreateProcessW(app, cmd, pa, ta, inh, fl, env, dir, si, pi);
 }
 static HRESULT WINAPI hk_D3D11CreateDevice(void* a, int dt, void* sw, const void* fls, UINT nfl, UINT sdk, void** dev, void* fl, void** ctx) {
