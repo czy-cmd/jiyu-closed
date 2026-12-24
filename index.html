@@ -170,7 +170,7 @@
 
 <header class="wrap">
   <div class="hero">
-    <div class="badge"><span class="dot"></span>v0.2-snapshot 6 · Windows 10 / 11 64 位</div>
+    <div class="badge"><span class="dot"></span>v0.2-snapshot 7 · Windows 10 / 11 64 位</div>
     <h1>让课堂电脑<br>回到自己手里</h1>
     <p class="lead">冻结教师端看到的最后一帧画面，拦下远程控制与锁屏，同时保持在线状态。纯本机运行，不做任何联网上传。</p>
     <div class="cta">
@@ -264,14 +264,17 @@
 
 <script>
 (function(){
-  var URL_ = "download/jiyu-closed-Setup-0.2.exe";
-  var TOTAL = 10113617;            // 文件字节数
-  var THREADS = 40;                // 并发分片数
-  var btn = document.getElementById("dlBtn");
-  var box = document.getElementById("dlProg");
+  var URL_  = "download/jiyu-closed-Setup-0.2.exe";  // 普通下载（回退用）
+  var BASE  = "download/parts/p";                   // 分片目录
+  var N     = 24;                                   // 分片数
+  var CHUNK = 421393;                               // 每片字节数
+  var LAST  = 421375;                               // 最后一片字节数
+  var TOTAL = CHUNK * (N - 1) + LAST;               // 10113414
+  var btn  = document.getElementById("dlBtn");
+  var box  = document.getElementById("dlProg");
   var fill = document.getElementById("dlFill");
-  var txt = document.getElementById("dlText");
-  var pct = document.getElementById("dlPct");
+  var txt  = document.getElementById("dlText");
+  var pct  = document.getElementById("dlPct");
   var busy = false;
 
   function setProgress(done, status){
@@ -280,18 +283,20 @@
     pct.textContent = p + "%";
     if (status) txt.textContent = status;
   }
+  function partSize(i){ return i === N - 1 ? LAST : CHUNK; }
+  function partUrl(i){ return BASE + (i < 10 ? "0" + i : "" + i) + ".bin"; }
 
-  async function fetchSeg(s, e, tries){
+  async function fetchPart(i, tries){
     for (var k = 0; k < tries; k++){
       try{
-        var r = await fetch(URL_, {headers:{Range:"bytes=" + s + "-" + e}, cache:"no-store"});
-        if (r.status !== 206 && r.status !== 200) throw new Error("status " + r.status);
+        var r = await fetch(partUrl(i), {cache:"default"});
+        if (!r.ok) throw new Error("status " + r.status);
         var b = await r.arrayBuffer();
-        if (b.byteLength !== e - s + 1) throw new Error("short read");
+        if (b.byteLength !== partSize(i)) throw new Error("len " + b.byteLength);
         return b;
       }catch(err){
         if (k === tries - 1) throw err;
-        await new Promise(res => setTimeout(res, 400 * (k + 1)));
+        await new Promise(function(res){ setTimeout(res, 500 * (k + 1)); });
       }
     }
   }
@@ -301,29 +306,25 @@
     busy = true;
     box.classList.add("on");
     setProgress(0, "正在连接…");
-    var last = performance.now(), acc = 0, t0 = performance.now();
+    var acc = 0, last = performance.now(), t0 = last;
     try{
-      var segs = [], tasks = [];
-      var chunk = Math.ceil(TOTAL / THREADS);
-      for (var i = 0; i < THREADS; i++){
-        var s = i * chunk, e = Math.min(TOTAL - 1, s + chunk - 1);
-        if (s > e) break;
-        segs.push(null);
-        (function(idx, s, e){
-          tasks.push(fetchSeg(s, e, 4).then(function(buf){
+      var segs = new Array(N), tasks = [];
+      for (var i = 0; i < N; i++){
+        (function(idx){
+          tasks.push(fetchPart(idx, 4).then(function(buf){
             segs[idx] = buf;
             acc += buf.byteLength;
             var now = performance.now();
-            if (now - last > 200){
+            if (now - last > 150){
               var sp = acc / ((now - t0) / 1000) / 1024;
-              setProgress(acc, "下载中 · " + sp.toFixed(0) + " KB/s");
+              setProgress(acc, "下载中 · 并发 " + N + " 路 · " + sp.toFixed(0) + " KB/s");
               last = now;
             }
           }));
-        })(i, s, e);
+        })(i);
       }
       await Promise.all(tasks);
-      txt.textContent = "下载完成，正在生成安装包…";
+      setProgress(TOTAL, "下载完成，正在生成安装包…");
       var blob = new Blob(segs, {type:"application/octet-stream"});
       var a = document.createElement("a");
       a.href = URL.createObjectURL(blob);
@@ -335,7 +336,7 @@
         URL.revokeObjectURL(a.href);
         setProgress(TOTAL, "已完成 · 感谢下载");
         busy = false;
-      }, 4000);
+      }, 5000);
     }catch(err){
       txt.textContent = "加速下载失败，已切换普通下载…";
       setProgress(0, txt.textContent);
@@ -345,7 +346,7 @@
   }
 
   btn.addEventListener("click", function(ev){
-    if (!window.fetch || !window.ReadableStream || location.protocol === "file:") return;
+    if (!window.fetch || location.protocol === "file:") return;
     ev.preventDefault();
     start();
   });
