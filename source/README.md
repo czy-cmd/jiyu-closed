@@ -27,6 +27,7 @@
 - 底部按钮：关于 / 隐藏 / 退出
 - 关闭窗口（X）只收进托盘，不退出；退出走「退出」按钮或托盘菜单
 - 右击托盘图标：显示窗口 / 隐藏所有窗口 / 开关老师投屏 / 获取下发文件 / 设置快捷键… / 关于·用户协议 / 一键卸载（清除痕迹） / 退出
+- 定时提醒：默认每 5 分钟弹出「是否快速卸载？」（设置可关闭、可改间隔）；设置里可指定时间到点静默卸载
 
 ## 默认快捷键（可在 设置 中修改）
 | 快捷键 | 功能 |
@@ -39,12 +40,12 @@
 
 ## 老师窗口处理（默认全部不可见）
 - **小窗口也最小化**：注入后 `StudentMain` 新建的任意可见顶层窗口创建时去掉 `WS_VISIBLE`；后续任何 `ShowWindow(SW_SHOW…)` 被拦截为 `SW_MINIMIZE`（不再只处理 ≥60% 屏幕的大窗口）
-- **全屏进程直接结束**：守护线程每 0.35s 扫描可见顶层窗口；属于极域（`StudentMain.exe` 同目录，或 DispcapHelper / MasterHelper 等名单）的外部进程若出现全屏窗口 → 直接 `TerminateProcess`（失败重试一次）；`StudentMain` 自身的全屏窗口不杀（杀它会掉线），改为最小化
-- **快捷键开关**：`Ctrl+Shift+L` 置 `flag_bcast`。开 = 恢复所有被隐藏/最小化的极域窗口并停止干预；关 = 重新隐藏/最小化并继续清理全屏外部进程
+- **不结束任何进程**：守护线程每 0.35s 扫描可见顶层窗口；属于极域（`StudentMain.exe` 同目录，或 DispcapHelper / MasterHelper 等名单）的进程（含 `StudentMain` 自身）的可见窗口一律最小化，不再 `TerminateProcess`，以保证投屏可随时重新打开
+- **快捷键开关**：`Ctrl+Shift+L` 置 `flag_bcast`。开 = 钩子与守护共同恢复所有被隐藏/最小化的极域窗口并停止干预；关 = 重新隐藏/最小化
 - 文件接收不受影响（只处理窗口/进程显示层，不动收文件逻辑）
 
 ## 其他行为（第二步已有）
-- 保持在线：不动网络线程；冻结画面：`BitBlt/StretchBlt` 源替换为冻结位图；`D3D11CreateDevice` 置失败回落 GDI；结束 `DispcapHelper.exe` 并拦截其重启
+- 保持在线：不动网络线程；冻结画面：`BitBlt/StretchBlt` 源替换为冻结位图；`D3D11CreateDevice` 置失败回落 GDI（不结束也不拦截 `DispcapHelper.exe` 启动）
 - 拦截控制：`SendInput` / `keybd_event` / `mouse_event` / `BlockInput` / LL 钩子 / `ClipCursor` / `ExitWindowsEx` / `LockWorkStation` / `SwitchDesktop`
 - 进程守护：每秒检测 `StudentMain.exe`，未运行等待，启动或重启后重新注入并启用
 - 退出：解除注入并恢复受控；一键卸载：解除注入 → 删 `jyhook.dll`/`jyctl.exe`/`config.json`/主程序自身
@@ -53,11 +54,11 @@
 - 协议窗：未读完「同意」禁用且点击无效 → `yview_moveto` 到底后解锁 → 点击返回 True；不同意返回 False
 - 注入后新建大窗/小窗均不可见；小窗 `SW_SHOW` 被改为最小化（iconic=1）
 - `flag_bcast=1` 恢复显示（big 可见、小窗 restore）→ `flag_bcast=0` 再次最小化
-- 守护原语：枚举窗口 / 全屏判定 / `ShowWindow(SW_MINIMIZE)` / `TerminateProcess` 实测通过
+- 守护原语：枚举窗口 / 全屏判定 / `ShowWindow(SW_MINIMIZE)` 实测通过；投屏开关 隐藏→恢复→再最小化 回归通过
 - 冻结画面、输入拦截、disarm 恢复、卸载优雅卸载回归通过
 - 协议窗 / 主窗口截图确认布局；selftest 通过（协议 2014 汉字）
 
 ## 已知限制 / 待真机确认
-1. 老师投屏/广播是否是独立外部进程（当前规则：外部极域全屏进程直接杀，`StudentMain` 自身窗口只最小化保在线）
+1. 老师投屏/广播来源进程（当前规则：所有极域进程窗口只最小化不结束，`Ctrl+Shift+L` 可恢复/再最小化）
 2. 老师下发文件的实际接收目录需在「设置」中手动指定一次（默认自动探测）
 3. 未在真实教师端验证「在线 + 最后一帧」；`DispFilter.sys` 驱动级采集未覆盖
