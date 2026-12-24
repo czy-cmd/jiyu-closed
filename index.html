@@ -3,116 +3,254 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>极域脱控器 · jiyu-closed</title>
+<title>极域脱控器 · 让课堂电脑回到自己手里</title>
+<meta name="description" content="极域脱控器：纯本机运行的极域电子教室学生端脱控工具，冻结画面、拦截控制、保持在线。">
 <style>
   :root{
-    --green:#2ecc71; --green-d:#27ae60; --dark:#2c3e50; --text:#2f3b47; --sub:#7b8a97;
-    --bg:#f5f7f8; --card:#ffffff; --line:#e3e8ec;
+    --ink:#0f1419;
+    --ink-2:#3f4a56;
+    --muted:#7b8794;
+    --line:#e8ecef;
+    --accent:#12a150;
+    --accent-dark:#0d8a43;
+    --accent-soft:#eaf8f0;
+    --radius:16px;
   }
-  *{box-sizing:border-box}
-  body{margin:0;background:var(--bg);color:var(--text);font-family:"Microsoft YaHei","PingFang SC","Segoe UI",sans-serif;font-size:15px;line-height:1.7}
-  a{color:var(--green-d);text-decoration:none}
-  .wrap{max-width:820px;margin:0 auto;padding:0 22px}
-  header{background:var(--dark);color:#fff;padding:44px 0 38px}
-  header .tag{display:inline-block;font-size:12px;letter-spacing:1px;color:#a9bdcf;border:1px solid #46607a;border-radius:999px;padding:1px 10px;margin-bottom:14px}
-  header h1{margin:0 0 6px;font-size:30px;font-weight:600;letter-spacing:1px}
-  header p{margin:0;color:#b9c7d3;font-size:14px}
-  main{padding:30px 0 10px}
-  .card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:24px 26px;margin-bottom:18px}
-  .dl-row{display:flex;align-items:center;gap:16px;flex-wrap:wrap}
-  .btn{display:inline-block;background:var(--green);color:#fff;font-size:16px;font-weight:600;padding:11px 26px;border-radius:8px;border:1px solid var(--green-d);transition:background .15s}
-  .btn:hover{background:var(--green-d)}
-  .btn-sm{display:inline-block;background:#fff;color:var(--dark);font-size:13px;padding:6px 14px;border-radius:7px;border:1px solid var(--line)}
-  .btn-sm:hover{border-color:var(--green);color:var(--green-d)}
-  .meta{color:var(--sub);font-size:13px}
-  .meta b{color:var(--text);font-weight:600}
-  h2{font-size:17px;margin:0 0 14px;color:var(--dark);font-weight:600;padding-left:10px;border-left:3px solid var(--green);line-height:1.3}
-  ul{margin:0;padding-left:20px}
-  li{margin:4px 0}
-  table{width:100%;border-collapse:collapse;font-size:14px}
-  th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--line)}
-  th{color:var(--sub);font-weight:400;font-size:13px}
-  td:first-child{width:150px}
-  kbd{display:inline-block;font-family:Consolas,"Courier New",monospace;font-size:13px;background:#eef2f5;border:1px solid #d5dde4;border-bottom-width:2px;border-radius:5px;padding:1px 8px;color:var(--dark)}
-  ol{margin:0;padding-left:20px}
-  .note{font-size:13px;color:var(--sub);margin-top:10px}
-  .warn{background:#fbfdfc;border:1px solid #d9efe3;border-radius:10px;padding:18px 22px;font-size:14px}
-  .warn b{color:var(--dark)}
-  footer{padding:22px 0 36px;color:var(--sub);font-size:13px;text-align:center}
-  footer a{color:var(--sub)}
-  footer a:hover{color:var(--green-d)}
-  @media (max-width:560px){
-    header{padding:34px 0 28px}
-    header h1{font-size:24px}
-    .card{padding:20px 18px}
-    td:first-child{width:auto}
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{
+    font-family:"Microsoft YaHei UI","Microsoft YaHei","PingFang SC",-apple-system,"Segoe UI",sans-serif;
+    color:var(--ink);
+    background:
+      radial-gradient(900px 420px at 50% -140px, rgba(18,161,80,.10), transparent 70%),
+      radial-gradient(600px 300px at 85% 10%, rgba(18,161,80,.05), transparent 70%),
+      #ffffff;
+    -webkit-font-smoothing:antialiased;
+    line-height:1.65;
+  }
+  a{color:inherit;text-decoration:none}
+  .wrap{max-width:1080px;margin:0 auto;padding:0 24px}
+
+  nav{height:64px;display:flex;align-items:center;justify-content:space-between}
+  .brand{display:flex;align-items:center;gap:9px;font-weight:600;font-size:15px;letter-spacing:.2px}
+  .brand i{width:9px;height:9px;border-radius:3px;background:var(--accent);display:inline-block;transform:rotate(45deg)}
+  .nav-link{font-size:13.5px;color:var(--muted);transition:color .15s}
+  .nav-link:hover{color:var(--ink)}
+
+  .hero{text-align:center;padding:76px 0 68px;max-width:760px;margin:0 auto}
+  .badge{
+    display:inline-flex;align-items:center;gap:8px;
+    font-size:12.5px;color:var(--ink-2);
+    background:rgba(255,255,255,.75);
+    border:1px solid var(--line);
+    border-radius:999px;padding:4px 13px;
+    box-shadow:0 1px 2px rgba(15,20,25,.04);
+  }
+  .badge .dot{width:6px;height:6px;border-radius:50%;background:var(--accent);box-shadow:0 0 0 3px rgba(18,161,80,.14)}
+  h1{
+    font-size:clamp(34px,5.2vw,54px);
+    line-height:1.18;letter-spacing:-.8px;font-weight:700;
+    margin:22px 0 16px;
+    background:linear-gradient(180deg,#0f1419 30%,#3d4a57 100%);
+    -webkit-background-clip:text;background-clip:text;color:transparent;
+  }
+  .lead{font-size:16.5px;color:var(--ink-2);max-width:560px;margin:0 auto 32px}
+  .cta{display:flex;justify-content:center;align-items:center;gap:12px;flex-wrap:wrap}
+  .btn{
+    display:inline-flex;align-items:center;gap:8px;
+    background:var(--accent);color:#fff;
+    font-size:15.5px;font-weight:600;
+    padding:12px 26px;border-radius:12px;
+    box-shadow:0 1px 2px rgba(13,138,67,.3), 0 6px 18px -6px rgba(18,161,80,.45);
+    transition:transform .15s, background .15s, box-shadow .15s;
+  }
+  .btn:hover{background:var(--accent-dark);transform:translateY(-1px);box-shadow:0 2px 4px rgba(13,138,67,.3),0 10px 24px -8px rgba(18,161,80,.5)}
+  .btn svg{width:16px;height:16px}
+  .btn-ghost{
+    display:inline-flex;align-items:center;
+    font-size:14.5px;color:var(--ink-2);
+    padding:11px 20px;border-radius:12px;
+    border:1px solid var(--line);background:rgba(255,255,255,.7);
+    transition:border-color .15s,color .15s;
+  }
+  .btn-ghost:hover{border-color:#cfd6dc;color:var(--ink)}
+  .meta{margin-top:18px;font-size:13px;color:var(--muted)}
+  .meta span + span::before{content:"·";margin:0 8px;color:#c3cbd2}
+  .mirrors{margin-top:10px;font-size:12.5px;color:var(--muted)}
+  .mirrors a{color:var(--ink-2);border-bottom:1px solid #d5dce2;padding-bottom:1px;transition:color .15s,border-color .15s}
+  .mirrors a:hover{color:var(--accent-dark);border-color:var(--accent)}
+
+  section{padding:20px 0}
+  .sec-head{text-align:center;margin-bottom:28px}
+  .sec-head h2{font-size:24px;letter-spacing:-.3px;font-weight:650}
+  .sec-head p{font-size:14px;color:var(--muted);margin-top:6px}
+
+  .grid{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}
+  .card{
+    background:rgba(255,255,255,.78);
+    border:1px solid var(--line);
+    border-radius:var(--radius);
+    padding:24px 22px;
+    transition:box-shadow .2s,border-color .2s,transform .2s;
+  }
+  .card:hover{border-color:#dbe3e8;box-shadow:0 14px 34px -18px rgba(15,20,25,.22);transform:translateY(-2px)}
+  .ico{
+    width:36px;height:36px;border-radius:10px;
+    background:var(--accent-soft);color:var(--accent-dark);
+    display:flex;align-items:center;justify-content:center;
+    margin-bottom:14px;
+  }
+  .ico svg{width:18px;height:18px}
+  .card h3{font-size:15.5px;font-weight:600;margin-bottom:6px}
+  .card p{font-size:13.5px;color:var(--ink-2);line-height:1.7}
+
+  .keys{
+    background:linear-gradient(180deg,#fafcfb,#f4f8f5);
+    border:1px solid #e3ece6;
+    border-radius:20px;
+    padding:28px 24px;
+    display:grid;grid-template-columns:repeat(3,1fr);gap:14px;
+    text-align:center;
+  }
+  .key-item{padding:6px 4px}
+  .key-combo{display:flex;justify-content:center;align-items:center;gap:5px;flex-wrap:wrap;margin-bottom:9px}
+  kbd{
+    font-family:ui-monospace,Consolas,"SF Mono","Courier New",monospace;
+    font-size:12.5px;color:var(--ink);
+    background:#fff;border:1px solid #dde4e0;border-bottom-width:2px;
+    border-radius:6px;padding:3px 9px;
+    box-shadow:0 1px 1px rgba(15,20,25,.04);
+  }
+  .key-item span{display:block;font-size:13px;color:var(--ink-2)}
+
+  .steps{display:flex;gap:12px;justify-content:center;flex-wrap:wrap;margin-top:4px}
+  .step{
+    flex:1 1 200px;max-width:300px;
+    font-size:13.5px;color:var(--ink-2);
+    padding:16px 18px;border-radius:14px;
+    border:1px solid var(--line);background:rgba(255,255,255,.7);
+  }
+  .step b{display:block;font-size:13px;color:var(--accent-dark);margin-bottom:3px;font-weight:600}
+
+  .notice{
+    max-width:680px;margin:16px auto 0;text-align:center;
+    font-size:12.5px;color:var(--muted);line-height:1.8;
+  }
+
+  footer{
+    margin-top:64px;
+    padding:26px 0 38px;
+    border-top:1px solid var(--line);
+    text-align:center;font-size:12.5px;color:var(--muted);
+  }
+  footer a{color:var(--ink-2);transition:color .15s}
+  footer a:hover{color:var(--accent-dark)}
+
+  @media (max-width:760px){
+    .grid{grid-template-columns:1fr}
+    .keys{grid-template-columns:1fr;gap:18px}
+    .hero{padding:52px 0 48px}
+    .lead{font-size:15px}
+    footer{margin-top:44px}
   }
 </style>
 </head>
 <body>
 
-<header>
-  <div class="wrap">
-    <span class="tag">jiyu-closed</span>
-    <h1>极域脱控器</h1>
-    <p>课堂电脑回到自己手里 · 教师端仍显示在线 · 纯本机运行</p>
+<div class="wrap">
+  <nav>
+    <div class="brand"><i></i>极域脱控器</div>
+    <a class="nav-link" href="https://github.com/czy-cmd/jiyu-closed" target="_blank" rel="noopener">GitHub ↗</a>
+  </nav>
+</div>
+
+<header class="wrap">
+  <div class="hero">
+    <div class="badge"><span class="dot"></span>v0.2-snapshot 5 · Windows 10 / 11 64 位</div>
+    <h1>让课堂电脑<br>回到自己手里</h1>
+    <p class="lead">冻结教师端看到的最后一帧画面，拦下远程控制与锁屏，同时保持在线状态。纯本机运行，不做任何联网上传。</p>
+    <div class="cta">
+      <a class="btn" href="https://gh-proxy.com/https://raw.githubusercontent.com/czy-cmd/jiyu-closed/main/download/jiyu-closed-Setup-0.2.exe">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></svg>
+        下载安装程序
+      </a>
+      <a class="btn-ghost" href="https://github.com/czy-cmd/jiyu-closed" target="_blank" rel="noopener">查看源码</a>
+    </div>
+    <p class="meta"><span>约 9.6 MB</span><span>NSIS 标准安装包</span><span>需管理员权限</span></p>
+    <p class="mirrors">下载慢？切换线路：
+      <a href="download/jiyu-closed-Setup-0.2.exe">Pages 官方线路</a> ·
+      <a href="https://raw.githubusercontent.com/czy-cmd/jiyu-closed/main/download/jiyu-closed-Setup-0.2.exe">GitHub 原始文件</a> ·
+      <a href="https://github.com/czy-cmd/jiyu-closed/blob/main/download/jiyu-closed-Setup-0.2.exe">仓库页面</a>
+    </p>
   </div>
 </header>
 
 <main class="wrap">
 
-  <section class="card">
-    <h2>下载安装</h2>
-    <div class="dl-row">
-      <a class="btn" href="download/jiyu-closed-Setup-0.2.exe">下载安装程序</a>
-      <span class="meta">Windows 10 / 11 64 位 · <b>v0.2</b> · 约 9.6 MB · NSIS 安装包</span>
+  <section>
+    <div class="sec-head">
+      <h2>不止是断开连接</h2>
+      <p>教师端仍显示在线，但画面与控制权已经交还给你</p>
     </div>
-    <p class="note">安装程序会自动请求管理员权限，写入 Program Files、创建桌面与开始菜单快捷方式，并注册标准卸载项。安装后自动附带 Windows 托盘、全局快捷键与一键卸载。</p>
-    <p class="note">首次运行会弹出用户协议，需滚动读完才能点击「同意」。</p>
+    <div class="grid">
+      <div class="card">
+        <div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="14" rx="2"/><path d="M8 21h8"/><path d="M12 18v3"/></svg></div>
+        <h3>冻结画面与输入</h3>
+        <p>注入学生端进程后固定最后一帧截图，拦截远程键鼠、锁屏与关机指令，网络连接保持不动。</p>
+      </div>
+      <div class="card">
+        <div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7h18"/><path d="M3 12h18"/><path d="M3 17h10"/></svg></div>
+        <h3>教师窗口静默处理</h3>
+        <p>新出现的教师端窗口默认隐藏或最小化，投屏、演示与通知不再抢占桌面，下发文件照常接收。</p>
+      </div>
+      <div class="card">
+        <div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 4 6v6c0 4.5 3.4 8.3 8 9 4.6-.7 8-4.5 8-9V6l-8-3Z"/><path d="m9 12 2 2 4-4"/></svg></div>
+        <h3>托盘常驻 · 随时卸载</h3>
+        <p>关闭窗口只收进托盘，极域重启后自动重新注入；可按间隔弹出快速卸载提醒，也可设定时间静默卸载，一键清理全部文件。</p>
+      </div>
+    </div>
   </section>
 
-  <section class="card">
-    <h2>它做什么</h2>
-    <ul>
-      <li><b>画面与输入接管</b>：注入学生端进程后冻结教师端采集到的最后一帧画面，并拦下远程键鼠、锁屏、关机等控制指令；网络线程不动，教师端保持在线。</li>
-      <li><b>教师窗口不打扰</b>：新出现的教师端窗口默认隐藏或最小化；属于极域的外部全屏进程会被直接结束。</li>
-      <li><b>托盘常驻</b>：关闭窗口只收进托盘；后台守护在极域启动或重启后自动重新注入。</li>
-      <li><b>一键卸载</b>：托盘菜单可解除注入并清理程序文件与设置。</li>
-    </ul>
+  <section>
+    <div class="sec-head">
+      <h2>三个快捷键，随时掌控</h2>
+      <p>可在程序内自定义；注册失败时自动改用按键轮询兜底</p>
+    </div>
+    <div class="keys">
+      <div class="key-item">
+        <div class="key-combo"><kbd>Ctrl</kbd><kbd>Shift</kbd><kbd>A</kbd></div>
+        <span>隐藏所有窗口，展示桌面</span>
+      </div>
+      <div class="key-item">
+        <div class="key-combo"><kbd>Ctrl</kbd><kbd>Shift</kbd><kbd>L</kbd></div>
+        <span>打开 / 关闭老师投屏</span>
+      </div>
+      <div class="key-item">
+        <div class="key-combo"><kbd>Ctrl</kbd><kbd>Shift</kbd><kbd>F</kbd></div>
+        <span>打开老师下发的文件目录</span>
+      </div>
+    </div>
   </section>
 
-  <section class="card">
-    <h2>快捷键</h2>
-    <table>
-      <tr><th>快捷键</th><th>功能</th></tr>
-      <tr><td><kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>A</kbd></td><td>隐藏所有窗口，展示桌面</td></tr>
-      <tr><td><kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>L</kbd></td><td>打开 / 关闭老师投屏</td></tr>
-      <tr><td><kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>F</kbd></td><td>打开老师下发的文件目录</td></tr>
-    </table>
-    <p class="note">快捷键可在程序内「设置快捷键」中修改；注册失败时自动切换为按键轮询兜底。</p>
-  </section>
-
-  <section class="card">
-    <h2>安装步骤</h2>
-    <ol start="1">
-      <li>下载并运行 <b>极域脱控器-Setup</b> 安装程序。</li>
-      <li>按提示完成安装，勾选「立即运行」。</li>
-      <li>阅读用户协议至文末，点击「同意」。</li>
-      <li>程序缩到托盘，极域出现时自动生效。</li>
-    </ol>
-    <p class="note">部分杀毒软件可能对进程注入行为报警，属正常现象。</p>
-  </section>
-
-  <section class="warn">
-    <b>免责声明</b>：本项目仅为技术参考，程序不会损坏电脑，同时不会对使用后果担责。你应自行确认所在学校、单位或地区的规定是否允许使用此类工具，并自行承担由此产生的一切后果。作者 czy-cmd。
+  <section>
+    <div class="sec-head">
+      <h2>三步开始</h2>
+    </div>
+    <div class="steps">
+      <div class="step"><b>01 安装</b>运行安装程序，按提示完成安装，写入 Program Files 与快捷方式。</div>
+      <div class="step"><b>02 同意</b>首次启动会弹出用户协议，滚动读完至文末后点击「同意」。</div>
+      <div class="step"><b>03 生效</b>程序缩到托盘，极域出现或重启时自动注入并进入脱控状态。</div>
+    </div>
+    <p class="notice">
+      项目仅为技术参考，程序不会损坏电脑，同时不会对后果担责。请自行确认所在学校、单位或地区的相关规定是否允许使用此类工具。作者 czy-cmd。
+    </p>
   </section>
 
 </main>
 
 <footer>
-  作者 <a href="https://github.com/czy-cmd" target="_blank" rel="noopener">czy-cmd</a> ·
-  <a href="https://github.com/czy-cmd/jiyu-closed" target="_blank" rel="noopener">GitHub 仓库</a> ·
-  技术参考，按现状提供
+  <div class="wrap">
+    © 2026 czy-cmd · <a href="https://github.com/czy-cmd/jiyu-closed" target="_blank" rel="noopener">GitHub</a> · 按现状提供，仅供技术参考
+  </div>
 </footer>
 
 </body>
