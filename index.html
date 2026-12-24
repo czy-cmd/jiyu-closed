@@ -76,6 +76,11 @@
   .meta{margin-top:18px;font-size:13px;color:var(--muted)}
   .meta span + span::before{content:"·";margin:0 8px;color:#c3cbd2}
   .mirrors{margin-top:10px;font-size:12.5px;color:var(--muted)}
+  .dl-progress{display:none;max-width:360px;margin:18px auto 0}
+  .dl-progress.on{display:block}
+  .dl-bar{height:6px;border-radius:999px;background:#e9eef1;overflow:hidden}
+  .dl-bar span{display:block;height:100%;width:0;background:var(--accent);border-radius:999px;transition:width .2s}
+  .dl-info{display:flex;justify-content:space-between;margin-top:7px;font-size:12.5px;color:var(--muted)}
   .mirrors a{color:var(--ink-2);border-bottom:1px solid #d5dce2;padding-bottom:1px;transition:color .15s,border-color .15s}
   .mirrors a:hover{color:var(--accent-dark);border-color:var(--accent)}
 
@@ -165,20 +170,24 @@
 
 <header class="wrap">
   <div class="hero">
-    <div class="badge"><span class="dot"></span>v0.2-snapshot 5 · Windows 10 / 11 64 位</div>
+    <div class="badge"><span class="dot"></span>v0.2-snapshot 6 · Windows 10 / 11 64 位</div>
     <h1>让课堂电脑<br>回到自己手里</h1>
     <p class="lead">冻结教师端看到的最后一帧画面，拦下远程控制与锁屏，同时保持在线状态。纯本机运行，不做任何联网上传。</p>
     <div class="cta">
-      <a class="btn" href="https://gh-proxy.com/https://raw.githubusercontent.com/czy-cmd/jiyu-closed/main/download/jiyu-closed-Setup-0.2.exe">
+      <a class="btn" id="dlBtn" href="download/jiyu-closed-Setup-0.2.exe" download>
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></svg>
         下载安装程序
       </a>
       <a class="btn-ghost" href="https://github.com/czy-cmd/jiyu-closed" target="_blank" rel="noopener">查看源码</a>
     </div>
+    <div class="dl-progress" id="dlProg">
+      <div class="dl-bar"><span id="dlFill"></span></div>
+      <div class="dl-info"><span id="dlText">准备中…</span><span id="dlPct">0%</span></div>
+    </div>
     <p class="meta"><span>约 9.6 MB</span><span>NSIS 标准安装包</span><span>需管理员权限</span></p>
-    <p class="mirrors">下载慢？切换线路：
+    <p class="mirrors">下载异常？切换线路：
       <a href="download/jiyu-closed-Setup-0.2.exe">Pages 官方线路</a> ·
-      <a href="https://raw.githubusercontent.com/czy-cmd/jiyu-closed/main/download/jiyu-closed-Setup-0.2.exe">GitHub 原始文件</a> ·
+      <a href="https://gh-proxy.com/https://raw.githubusercontent.com/czy-cmd/jiyu-closed/main/download/jiyu-closed-Setup-0.2.exe">加速镜像</a> ·
       <a href="https://github.com/czy-cmd/jiyu-closed/blob/main/download/jiyu-closed-Setup-0.2.exe">仓库页面</a>
     </p>
   </div>
@@ -252,6 +261,96 @@
     © 2026 czy-cmd · <a href="https://github.com/czy-cmd/jiyu-closed" target="_blank" rel="noopener">GitHub</a> · 按现状提供，仅供技术参考
   </div>
 </footer>
+
+<script>
+(function(){
+  var URL_ = "download/jiyu-closed-Setup-0.2.exe";
+  var TOTAL = 10113617;            // 文件字节数
+  var THREADS = 24;                // 并发分片数
+  var btn = document.getElementById("dlBtn");
+  var box = document.getElementById("dlProg");
+  var fill = document.getElementById("dlFill");
+  var txt = document.getElementById("dlText");
+  var pct = document.getElementById("dlPct");
+  var busy = false;
+
+  function setProgress(done, status){
+    var p = Math.min(100, Math.floor(done / TOTAL * 100));
+    fill.style.width = p + "%";
+    pct.textContent = p + "%";
+    if (status) txt.textContent = status;
+  }
+
+  async function fetchSeg(s, e, tries){
+    for (var k = 0; k < tries; k++){
+      try{
+        var r = await fetch(URL_, {headers:{Range:"bytes=" + s + "-" + e}, cache:"no-store"});
+        if (r.status !== 206 && r.status !== 200) throw new Error("status " + r.status);
+        var b = await r.arrayBuffer();
+        if (b.byteLength !== e - s + 1) throw new Error("short read");
+        return b;
+      }catch(err){
+        if (k === tries - 1) throw err;
+        await new Promise(res => setTimeout(res, 400 * (k + 1)));
+      }
+    }
+  }
+
+  async function start(){
+    if (busy) return;
+    busy = true;
+    box.classList.add("on");
+    setProgress(0, "正在连接…");
+    var last = performance.now(), acc = 0, t0 = performance.now();
+    try{
+      var segs = [], tasks = [];
+      var chunk = Math.ceil(TOTAL / THREADS);
+      for (var i = 0; i < THREADS; i++){
+        var s = i * chunk, e = Math.min(TOTAL - 1, s + chunk - 1);
+        if (s > e) break;
+        segs.push(null);
+        (function(idx, s, e){
+          tasks.push(fetchSeg(s, e, 4).then(function(buf){
+            segs[idx] = buf;
+            acc += buf.byteLength;
+            var now = performance.now();
+            if (now - last > 200){
+              var sp = acc / ((now - t0) / 1000) / 1024;
+              setProgress(acc, "下载中 · " + sp.toFixed(0) + " KB/s");
+              last = now;
+            }
+          }));
+        })(i, s, e);
+      }
+      await Promise.all(tasks);
+      txt.textContent = "下载完成，正在生成安装包…";
+      var blob = new Blob(segs, {type:"application/octet-stream"});
+      var a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = "jiyu-closed-Setup-0.2.exe";
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(function(){
+        URL.revokeObjectURL(a.href);
+        setProgress(TOTAL, "已完成 · 感谢下载");
+        busy = false;
+      }, 4000);
+    }catch(err){
+      txt.textContent = "加速下载失败，已切换普通下载…";
+      setProgress(0, txt.textContent);
+      busy = false;
+      window.location.href = URL_;
+    }
+  }
+
+  btn.addEventListener("click", function(ev){
+    if (!window.fetch || !window.ReadableStream || location.protocol === "file:") return;
+    ev.preventDefault();
+    start();
+  });
+})();
+</script>
 
 </body>
 </html>
