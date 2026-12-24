@@ -14,7 +14,7 @@ import subprocess
 import tkinter as tk
 from tkinter import messagebox, filedialog
 
-APP_VERSION = "v0.2-snapshot 5"
+APP_VERSION = "v0.2-snapshot 6"
 AUTHOR = "czy-cmd"
 
 AGREEMENT_TITLE = "用户协议与免责声明"
@@ -926,6 +926,8 @@ class App:
         self.btn_about.pack(side="left")
         self.btn_hide = mk("隐藏", self.hide_to_tray)
         self.btn_hide.pack(side="left", padx=(10, 0))
+        self.btn_settings = mk("设置", self.open_settings, width=8)
+        self.btn_settings.pack(side="left", padx=(10, 0))
         self.btn_exit = mk("退出", self.exit_app)
         self.btn_exit.pack(side="right")
 
