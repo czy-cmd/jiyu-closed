@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """极域脱控器 主程序（第三步：界面 / 用户协议 / 免责声明 / 老师窗口守护）
-v0.2-snapshot 3 · 作者 czy-cmd
+v0.2-snapshot 5 · 作者 czy-cmd
 """
 import ctypes
 from ctypes import wintypes as wt
@@ -14,7 +14,7 @@ import subprocess
 import tkinter as tk
 from tkinter import messagebox, filedialog
 
-APP_VERSION = "v0.2-snapshot 3"
+APP_VERSION = "v0.2-snapshot 5"
 AUTHOR = "czy-cmd"
 
 AGREEMENT_TITLE = "用户协议与免责声明"
@@ -38,7 +38,7 @@ AGREEMENT_TEXT = """极域脱控器 用户协议与免责声明
 
 2. 本程序不会修改系统关键文件，不会安装驱动，不会写入系统目录，不会修改系统注册表与服务，不会设置开机启动项，不会联网上传任何个人信息或使用数据，也不会删除、加密或损坏你的个人文件。本程序不会损坏电脑。
 
-3. 为达到上述目的，程序会在运行期间向目标进程注入一个动态链接库，并将被控端产生的窗口（包括小窗口与全屏窗口）最小化或隐藏；必要时会结束与屏幕采集、投屏相关的辅助进程。这些操作均在内存中完成，程序退出或执行一键卸载后会恢复已修改的调用入口，并清理自身产生的文件。由于操作系统版本、安全软件策略或其他不可预见因素，作者无法保证上述恢复过程在所有环境下都百分之百成功。
+3. 为达到上述目的，程序会在运行期间向目标进程注入一个动态链接库，并将被控端产生的窗口（包括小窗口与全屏窗口）最小化或隐藏，同时拦截其截屏与输入控制调用，但不会结束极域自身或其他相关进程。这些操作均在内存中完成，程序退出或执行一键卸载后会恢复已修改的调用入口，并清理自身产生的文件。由于操作系统版本、安全软件策略或其他不可预见因素，作者无法保证上述恢复过程在所有环境下都百分之百成功。
 
 4. 本程序不保证与所有杀毒软件、安全软件、游戏反作弊系统或其他具有注入行为的软件兼容。若你的设备存在异常的安全策略、缺少必要的系统组件，可能出现程序无法启动、被拦截或系统提示等情况，这属于常见现象，不代表程序存在恶意行为。
 
@@ -151,6 +151,9 @@ DEFAULT_CFG = {
         "open_recv": "ctrl+shift+f",
     },
     "recv_dir": "",
+    "quick_popup": True,
+    "quick_interval_min": 5,
+    "auto_uninstall_at": "",
 }
 
 
@@ -164,6 +167,12 @@ def load_cfg():
                 cfg["hotkeys"].update({k: str(v) for k, v in d["hotkeys"].items() if k in cfg["hotkeys"]})
             if isinstance(d.get("recv_dir"), str):
                 cfg["recv_dir"] = d["recv_dir"]
+            cfg["quick_popup"] = bool(d.get("quick_popup", True))
+            try:
+                cfg["quick_interval_min"] = max(1, int(d.get("quick_interval_min", 5) or 5))
+            except Exception:
+                cfg["quick_interval_min"] = 5
+            cfg["auto_uninstall_at"] = str(d.get("auto_uninstall_at", "") or "")
             cfg["agreed"] = bool(d.get("agreed", False))
             cfg["agreed_ver"] = int(d.get("agreed_ver", 0) or 0)
     except Exception:
@@ -863,6 +872,8 @@ class App:
         self.recv_dir = ""
         self._file_list = []
         self._minimized = []  # hwnds minimized by the teacher-window guard
+        self._quick_dialog = None
+        self._last_popup = time.time()
         self.hk_ids = {"hide_all": 101, "toggle_broadcast": 102, "open_recv": 103}
         self.hk_status = {}
         self.tray = TrayHotkeyHost(self.q)
@@ -923,6 +934,7 @@ class App:
         threading.Thread(target=self._watch_proc, daemon=True).start()
         threading.Thread(target=self._guard_thread, daemon=True).start()
         threading.Thread(target=self._hotkey_fallback_thread, daemon=True).start()
+        threading.Thread(target=self._timer_thread, daemon=True).start()
         self.root.after(100, self._poll)
         self.root.after(1500, self._refresh_files)
 
@@ -988,47 +1000,104 @@ class App:
         pid0 = self.armed_pid
         if not pid0:
             return
-        # 打开投屏（flag_bcast=1）：恢复本守护最小化的窗口，不再干预
+        # 打开投屏（flag_bcast=1）：恢复此前被隐藏/最小化的极域窗口，并暂停干预
         if self.shm.get_bcast():
             for h in self._minimized:
                 try:
-                    if u32.IsWindow(h) and u32.IsIconic(h):
-                        u32.ShowWindow(h, SW_RESTORE)
+                    if u32.IsWindow(h):
+                        if u32.IsIconic(h):
+                            u32.ShowWindow(h, SW_RESTORE)
+                        elif not u32.IsWindowVisible(h):
+                            u32.ShowWindow(h, SW_SHOW)
                 except Exception:
                     pass
             self._minimized = []
             return
-        # 关闭投屏（默认）：极域窗口→最小化；外部全屏极域进程→直接结束
+        # 关闭投屏（默认）：极域进程的任何可见窗口→最小化（不结束进程，保证可再次打开）
         p0 = process_path(pid0)
         base_dir = os.path.dirname(p0).lower() if p0 else ""
         selfpid = os.getpid()
         for h, pid, cls in enum_visible_windows():
             if pid == selfpid:
                 continue
-            if pid == pid0:
-                if u32.IsWindow(h) and not u32.IsIconic(h):
-                    u32.ShowWindow(h, SW_MINIMIZE)
-                    if h not in self._minimized:
-                        self._minimized.append(h)
+            if pid != pid0:
+                p = process_path(pid)
+                if not p:
+                    continue
+                name = os.path.basename(p).lower()
+                is_jy = name in JY_PROC_NAMES or (base_dir and p.lower().startswith(base_dir + os.sep))
+                if not is_jy:
+                    continue
+            if not u32.IsWindow(h) or u32.IsIconic(h):
                 continue
-            p = process_path(pid)
-            if not p:
-                continue
-            name = os.path.basename(p).lower()
-            is_jy = name in JY_PROC_NAMES or (base_dir and p.lower().startswith(base_dir + os.sep))
-            if not is_jy:
-                continue
-            if u32.IsIconic(h):
-                continue
-            if is_fullscreen_window(h) and name != "studentmain.exe":
-                # 全屏的极域辅助进程：直接结束（重试一次确保执行）
-                if not kill_process(pid):
-                    time.sleep(0.08)
-                    kill_process(pid)
-            else:
-                u32.ShowWindow(h, SW_MINIMIZE)
-                if h not in self._minimized:
-                    self._minimized.append(h)
+            u32.ShowWindow(h, SW_MINIMIZE)
+            if h not in self._minimized:
+                self._minimized.append(h)
+
+    # ------- timed quick-uninstall popup & scheduled uninstall -------
+    def _timer_thread(self):
+        while not self.stop_ev.is_set():
+            try:
+                if self.cfg.get("quick_popup", True):
+                    interval = max(1, int(self.cfg.get("quick_interval_min", 5) or 5)) * 60
+                    if time.time() - self._last_popup >= interval:
+                        self._last_popup = time.time()
+                        self.q.put(("quick_popup", None))
+                au = str(self.cfg.get("auto_uninstall_at", "") or "").strip()
+                if au:
+                    try:
+                        t = time.strptime(au, "%Y-%m-%d %H:%M")
+                        if time.time() >= time.mktime(t):
+                            self.cfg["auto_uninstall_at"] = ""
+                            save_cfg(self.cfg)
+                            self.q.put(("auto_uninstall", None))
+                    except Exception:
+                        pass
+            except Exception:
+                pass
+            time.sleep(1)
+
+    def _quick_popup_dialog(self):
+        if self._quick_dialog is not None and tk.Toplevel.winfo_exists(self._quick_dialog):
+            try:
+                self._quick_dialog.lift()
+                self._quick_dialog.focus_force()
+            except Exception:
+                pass
+            return
+        top = tk.Toplevel(self.root)
+        top.title("极域脱控")
+        top.configure(bg=CARD)
+        top.resizable(False, False)
+        top.attributes("-topmost", True)
+        self._quick_dialog = top
+        W, H = 320, 172
+        _center_top(top, self.root, W, H)
+        tk.Label(top, text="是否快速卸载？", bg=CARD, fg=FG, font=(FONT, 12, "bold"), anchor="w").pack(fill="x", padx=22, pady=(20, 6))
+        tk.Label(top, text="将解除注入、恢复极域受控，并删除程序全部文件。", bg=CARD, fg=FG_SUB,
+                 font=(FONT, 9), anchor="w", justify="left", wraplength=270).pack(fill="x", padx=22)
+        bf = tk.Frame(top, bg=CARD)
+        bf.pack(side="bottom", fill="x", padx=22, pady=(10, 18))
+        def do_quick():
+            try:
+                top.destroy()
+            except Exception:
+                pass
+            self._quick_dialog = None
+            self.uninstall(confirm=False)
+        def do_later():
+            try:
+                top.destroy()
+            except Exception:
+                pass
+            self._quick_dialog = None
+        b_yes = tk.Button(bf, text="快速卸载", command=do_quick, bg=GREEN_BG, fg=GREEN, activebackground=GREEN_HOVER,
+                          activeforeground=GREEN, relief="flat", bd=0, font=(FONT, 9, "bold"), width=10, cursor="hand2")
+        b_yes.pack(side="right")
+        b_no = tk.Button(bf, text="暂不", command=do_later, bg=BTN_BG, fg=FG, activebackground=BTN_HOVER,
+                         activeforeground=FG, relief="flat", bd=0, font=(FONT, 9), width=10, cursor="hand2")
+        b_no.pack(side="right", padx=(0, 10))
+        top.protocol("WM_DELETE_WINDOW", do_later)
 
     # ------- actions -------
     def show_window(self):
@@ -1087,30 +1156,58 @@ class App:
         top.configure(bg=BG)
         top.resizable(False, False)
         top.transient(self.root)
-        _center_top(top, self.root, 380, 260)
+        _center_top(top, self.root, 420, 430)
         top.grab_set()
         f = (FONT, 9)
         rows = [("hide_all", "隐藏所有窗口"), ("toggle_broadcast", "开关老师投屏"), ("open_recv", "获取下发文件")]
         vars_ = {}
         r = 0
+        tk.Label(top, text="快捷键", bg=BG, fg=FG_DIM, font=(FONT, 8), anchor="w").grid(row=r, column=0, columnspan=2, sticky="w", padx=18, pady=(12, 2)); r += 1
         for key, label in rows:
-            tk.Label(top, text=label, bg=BG, fg=FG, font=f).grid(row=r, column=0, sticky="w", padx=(18, 8), pady=7)
+            tk.Label(top, text=label, bg=BG, fg=FG, font=f).grid(row=r, column=0, sticky="w", padx=(18, 8), pady=6)
             v = tk.StringVar(value=self.cfg["hotkeys"].get(key, ""))
             tk.Entry(top, textvariable=v, font=f, width=22, relief="flat", highlightthickness=1,
-                     highlightbackground="#dfe3e8", bg=CARD, fg=FG).grid(row=r, column=1, padx=(0, 18), pady=7)
+                     highlightbackground="#dfe3e8", bg=CARD, fg=FG).grid(row=r, column=1, padx=(0, 18), pady=6)
             vars_[key] = v
             r += 1
-        tk.Label(top, text="接收目录", bg=BG, fg=FG, font=f).grid(row=r, column=0, sticky="w", padx=(18, 8), pady=7)
+        tk.Label(top, text="接收目录", bg=BG, fg=FG, font=f).grid(row=r, column=0, sticky="w", padx=(18, 8), pady=6)
         dv = tk.StringVar(value=self.cfg.get("recv_dir", ""))
         tk.Entry(top, textvariable=dv, font=f, width=22, relief="flat", highlightthickness=1,
-                 highlightbackground="#dfe3e8", bg=CARD, fg=FG).grid(row=r, column=1, padx=(0, 18), pady=7, sticky="w")
+                 highlightbackground="#dfe3e8", bg=CARD, fg=FG).grid(row=r, column=1, padx=(0, 18), pady=6, sticky="w")
 
         def browse():
             d = filedialog.askdirectory(parent=top)
             if d:
                 dv.set(d)
         tk.Button(top, text="浏览", command=browse, bg=BTN_BG, fg=FG, relief="flat", bd=0,
-                  font=f, cursor="hand2").grid(row=r, column=1, sticky="e", padx=(0, 18), pady=7)
+                  font=f, cursor="hand2").grid(row=r, column=1, sticky="e", padx=(0, 18), pady=6)
+        r += 1
+
+        # quick-uninstall popup settings
+        tk.Label(top, text="快速卸载提醒", bg=BG, fg=FG_DIM, font=(FONT, 8), anchor="w").grid(row=r, column=0, columnspan=2, sticky="w", padx=18, pady=(14, 2)); r += 1
+        qp_var = tk.BooleanVar(value=bool(self.cfg.get("quick_popup", True)))
+        tk.Checkbutton(top, text="定时弹出“是否快速卸载？”", variable=qp_var, bg=BG, fg=FG, font=f,
+                       activebackground=BG, activeforeground=FG, selectcolor=CARD, highlightthickness=0,
+                       cursor="hand2").grid(row=r, column=0, columnspan=2, sticky="w", padx=(16, 8), pady=6); r += 1
+        rowf = tk.Frame(top, bg=BG)
+        rowf.grid(row=r, column=0, columnspan=2, sticky="w", padx=(18, 8), pady=6)
+        tk.Label(rowf, text="弹出间隔", bg=BG, fg=FG, font=f).pack(side="left")
+        iv_var = tk.StringVar(value=str(int(self.cfg.get("quick_interval_min", 5) or 5)))
+        tk.Entry(rowf, textvariable=iv_var, font=f, width=6, relief="flat", highlightthickness=1,
+                 highlightbackground="#dfe3e8", bg=CARD, fg=FG).pack(side="left", padx=(8, 6))
+        tk.Label(rowf, text="分钟", bg=BG, fg=FG_SUB, font=f).pack(side="left")
+        r += 1
+        af_var = tk.BooleanVar(value=bool(self.cfg.get("auto_uninstall_at", "")))
+        tk.Checkbutton(top, text="定时卸载（到点静默执行快速卸载）", variable=af_var, bg=BG, fg=FG, font=f,
+                       activebackground=BG, activeforeground=FG, selectcolor=CARD, highlightthickness=0,
+                       cursor="hand2").grid(row=r, column=0, columnspan=2, sticky="w", padx=(16, 8), pady=6); r += 1
+        rowt = tk.Frame(top, bg=BG)
+        rowt.grid(row=r, column=0, columnspan=2, sticky="w", padx=(18, 8), pady=6)
+        tk.Label(rowt, text="卸载时间", bg=BG, fg=FG, font=f).pack(side="left")
+        at_var = tk.StringVar(value=self.cfg.get("auto_uninstall_at", "") or time.strftime("%Y-%m-%d %H:%M", time.localtime(time.time() + 3600)))
+        tk.Entry(rowt, textvariable=at_var, font=f, width=17, relief="flat", highlightthickness=1,
+                 highlightbackground="#dfe3e8", bg=CARD, fg=FG).pack(side="left", padx=(8, 6))
+        tk.Label(rowt, text="格式 2026-12-24 18:00", bg=BG, fg=FG_DIM, font=(FONT, 8)).pack(side="left")
         r += 1
 
         def save():
@@ -1121,8 +1218,27 @@ class App:
                 except Exception:
                     messagebox.showerror("设置", "快捷键格式错误：%s\n示例：ctrl+shift+a" % s, parent=top)
                     return
+            try:
+                iv = int(iv_var.get().strip())
+                if iv < 1 or iv > 1440:
+                    raise ValueError
+            except Exception:
+                messagebox.showerror("设置", "弹出间隔需为 1–1440 的整数分钟", parent=top)
+                return
+            au = ""
+            if af_var.get():
+                at = at_var.get().strip()
+                try:
+                    time.strptime(at, "%Y-%m-%d %H:%M")
+                except Exception:
+                    messagebox.showerror("设置", "定时卸载时间格式错误\n请使用：2026-12-24 18:00", parent=top)
+                    return
+                au = at
             self.cfg["hotkeys"] = new_hk
             self.cfg["recv_dir"] = dv.get().strip()
+            self.cfg["quick_popup"] = bool(qp_var.get())
+            self.cfg["quick_interval_min"] = iv
+            self.cfg["auto_uninstall_at"] = au
             self._apply_hotkeys()
             bad = [k for k, ok in self.hk_status.items() if not ok]
             if bad:
@@ -1140,8 +1256,8 @@ class App:
         tk.Button(bf, text="取消", command=top.destroy, bg=BTN_BG, fg=FG, relief="flat", bd=0,
                   font=f, width=9, cursor="hand2").pack(side="left", padx=6)
 
-    def uninstall(self):
-        if not messagebox.askyesno("一键卸载", "将解除注入、恢复极域受控，并删除本程序全部文件。\n确定继续？", parent=self.root):
+    def uninstall(self, confirm=True):
+        if confirm and not messagebox.askyesno("一键卸载", "将解除注入、恢复极域受控，并删除本程序全部文件。\n确定继续？", parent=self.root):
             return
         self.stop_ev.set()
         run_ctl("uninstall")
@@ -1229,6 +1345,10 @@ class App:
                         self.toggle_broadcast()
                     elif hid == self.hk_ids["open_recv"]:
                         self.open_recv()
+                elif typ == "quick_popup":
+                    self._quick_popup_dialog()
+                elif typ == "auto_uninstall":
+                    self.uninstall(confirm=False)
                 elif typ == "cmd":
                     c = data
                     if c == MENU_SHOW:
